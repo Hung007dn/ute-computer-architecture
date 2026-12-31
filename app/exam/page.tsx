@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   UserRoundCog,
 } from "lucide-react";
-import { QuizEngine } from "@/components/quiz-engine";
+import { FinalExamPlayer } from "@/components/final-exam-player";
 import { finalExams } from "@/data/final-exams";
 
 const examGroups = [...new Set(finalExams.map((exam) => exam.year))]
@@ -25,17 +25,17 @@ export default function ExamPage() {
     () => finalExams.find((exam) => exam.id === activeExamId) ?? null,
     [activeExamId],
   );
+  const [finished, setFinished] = useState(false);
   const [seconds, setSeconds] = useState(0);
 
   useEffect(() => {
-    if (!activeExam) return;
-    setSeconds(activeExam.minutes * 60);
+    if (!activeExam || finished) return;
     const timer = window.setInterval(
       () => setSeconds((current) => Math.max(0, current - 1)),
       1000,
     );
     return () => window.clearInterval(timer);
-  }, [activeExam]);
+  }, [activeExam, finished]);
 
   if (activeExam) {
     return (
@@ -44,7 +44,7 @@ export default function ExamPage() {
           <div>
             <button
               type="button"
-              onClick={() => setActiveExamId(null)}
+              onClick={() => { if (finished || window.confirm("Thoát đề và bỏ các câu trả lời hiện tại?")) setActiveExamId(null); }}
               className="text-xs font-bold text-muted"
             >
               ← Thoát đề
@@ -59,11 +59,9 @@ export default function ExamPage() {
             </b>
           </div>
         </div>
-        <QuizEngine
-          key={activeExam.id}
-          examMode
-          questionSet={activeExam.questions}
-        />
+        <FinalExamPlayer key={activeExam.id} exam={activeExam}
+          finished={finished || seconds === 0} onFinish={() => setFinished(true)}
+          onRetry={() => { setSeconds(activeExam.minutes * 60); setFinished(false); }} />
       </div>
     );
   }
@@ -79,11 +77,10 @@ export default function ExamPage() {
           <div className="flex gap-3">
             <ShieldCheck className="shrink-0 text-emerald-500" />
             <div>
-              <strong className="text-sm">Đã nhập đủ số câu</strong>
+              <strong className="text-sm">Cách tính điểm</strong>
               <p className="mt-1 text-xs leading-5 text-muted">
-                Mỗi đề giữ nguyên số lượng câu theo tài liệu gốc: 24, 36, 42,
-                45 hoặc 53 câu. Câu nào bản nguồn không hiện rõ đáp án sẽ được
-                đánh dấu tham khảo và không tính điểm.
+                Đáp án dùng để tham khảo. Mỗi câu chấm tự động được tính khi đúng tất cả các ô.
+                Câu tự đối chiếu không tính vào điểm.
               </p>
             </div>
           </div>
@@ -92,10 +89,10 @@ export default function ExamPage() {
 
       <div className="mt-7 flex flex-wrap gap-2 text-xs text-muted">
         <span className="chip">
-          <BookOpenCheck size={13} /> 11 bộ đề
+          <BookOpenCheck size={13} /> {finalExams.length} bộ đề
         </span>
         <span className="chip">
-          <FileCheck2 size={13} /> 470 câu theo đề gốc
+          <FileCheck2 size={13} /> {finalExams.reduce((n, exam) => n + exam.questions.length, 0)} câu
         </span>
         <span className="chip">
           <UserRoundCog size={13} /> Admin biên soạn
@@ -142,11 +139,16 @@ export default function ExamPage() {
                       <span className="chip">Nguồn: trang {exam.sourcePages}</span>
                     </div>
                     <p className="mb-5 text-xs leading-5 text-muted">
-                      Thuộc bộ đề năm {group.year}; không trộn câu với các đề khác.
+                      {exam.questions.filter(q => q.answers.length && !q.manual).length} câu chấm tự động · {exam.questions.filter(q => !q.answers.length || q.manual).length} câu tự đối chiếu
                     </p>
                     <button
                       type="button"
-                      onClick={() => setActiveExamId(exam.id)}
+                      onClick={() => {
+                        setSeconds(exam.minutes * 60);
+                        setFinished(false);
+                        setActiveExamId(exam.id);
+                        window.scrollTo({ top: 0, behavior: "instant" });
+                      }}
                       className="primary-button w-full"
                     >
                       <PlayCircle size={17} /> Làm đề này
